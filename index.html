@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Water quality maps</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a field team's survey viewer — plain, exact, readable on a phone at the riverbank.
+   IDEA: a river survey plate: satellite ground, the boat's track painted in value, a printed colour key over the map.
+   PICTURE: the map itself, full width, legend card floating on it; interpolated surface fills the channel.
+   COLOUR and TYPE: deep river teal header and buttons, plasma ramp for values; Barlow + Barlow Condensed.
+   LAYOUT: phone: title, map, action row, Interpolate, pickers. Desktop: map left, controls right. */
+:root{color-scheme:light dark;--bg:light-dark(#f4f7f7,#071419);--ink:light-dark(#10262d,#e3eef0);--mute:light-dark(#536a71,#94abb2);--line:light-dark(#d3dfe1,#1c3640);--card:light-dark(#fff,#0c1f26);--brand:#0f5d6b;--brand2:light-dark(#e3f1f2,#123640);--acc:light-dark(#0f5d6b,#5fc6d3)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,system-ui,sans-serif;font-weight:600;margin:0;line-height:1.05;text-wrap:balance}
+button,select,input{font:inherit;color:inherit}
+button{min-height:48px;border-radius:10px;border:2px solid var(--brand);background:var(--card);color:var(--acc);font-weight:600;font-size:17px;cursor:pointer;padding:0 10px;white-space:nowrap}
+button.solid{background:var(--brand);color:#fff}
+button:disabled{border-color:var(--line);color:var(--mute);background:var(--line);cursor:default}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.mute{color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--brand);color:#fff;padding:14px max(4vw,16px)}
+.top small{display:block;letter-spacing:.02em;opacity:.85;font-size:14px}
+.top b{font:600 26px/1 "Barlow Condensed",sans-serif}
+.place{padding:14px max(4vw,16px) 6px}
+.place h1{font-size:clamp(30px,5vw,44px);font-weight:500}
+.place h1 strong{font-weight:600}
+#runline{margin:4px 0 0;color:var(--mute);font-size:15px}
+</style>
+<div class="top"><small>Water quality monitoring project</small><b>Survey maps</b></div>
+<div class="place">
+  <h1 id="title"><strong>Loading</strong></h1>
+  <p id="runline">Reading the survey list…</p>
+</div>
+
+<style>
+.layout{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;padding:8px max(4vw,12px) 32px;max-width:1400px;margin:0 auto}
+@media(min-width:960px){.layout{grid-template-columns:minmax(0,1fr) 380px;align-items:start}.side{position:sticky;top:12px}}
+.mapwrap{position:relative;border-radius:16px;overflow:hidden;height:clamp(440px,72vh,820px);background:#1a2a30}
+#map{position:absolute;inset:0;background:#1a2a30}
+.legend{position:absolute;left:12px;right:64px;bottom:12px;z-index:500;background:light-dark(rgba(246,246,246,.96),rgba(12,31,38,.94));border-radius:14px;padding:12px 16px 8px;max-width:560px;box-shadow:0 4px 18px rgba(0,0,0,.25)}
+.legend .hd{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.legend h2{font:600 22px/1.1 Barlow,sans-serif}
+.legend .u{font-size:16px;white-space:nowrap}
+.bar{height:30px;margin:10px 0 4px}
+.ticks{position:relative;height:24px;font-size:16px;font-variant-numeric:tabular-nums}
+.ticks span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.info{position:absolute;right:12px;bottom:14px;z-index:500;width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;background:#fff;color:#000;border:0;font:700 22px/1 Georgia,serif;box-shadow:0 2px 10px rgba(0,0,0,.3)}
+.busy{position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:600;background:rgba(7,20,25,.88);color:#fff;border-radius:999px;padding:8px 16px;font-size:15px;white-space:nowrap}
+.busy[hidden],.notice[hidden]{display:none}
+.notice{position:absolute;top:12px;left:56px;right:12px;z-index:550;background:rgba(7,20,25,.82);color:#dce9ec;border-radius:10px;padding:8px 12px;font-size:14px}
+.leaflet-popup-content{font:15px/1.4 Barlow,system-ui,sans-serif;margin:10px 14px}
+.leaflet-popup-content table{border-collapse:collapse}.leaflet-popup-content td{padding:1px 0}.leaflet-popup-content td+td{text-align:right;padding-left:14px;font-variant-numeric:tabular-nums}
+</style>
+<div class="layout">
+<div>
+  <div class="mapwrap">
+    <div id="map" aria-label="Survey map"></div>
+    <div class="notice" id="notice" hidden></div>
+    <div class="busy" id="busy" hidden></div>
+    <div class="legend" id="legend"><div class="hd"><h2 id="lgT">—</h2><span class="u" id="lgU"></span></div><div class="bar" id="lgBar"></div><div class="ticks" id="lgTicks"></div></div>
+    <button class="info" id="infoBtn" aria-label="About this map and the interpolation">i</button>
+  </div>
+</div>
+
+<style>
+.side{display:flex;flex-direction:column;gap:12px}
+.acts{display:grid;grid-template-columns:1fr 1.5fr 1fr;gap:8px}
+.toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--brand2);border:2px solid var(--brand);border-radius:12px;padding:12px 18px;min-height:76px}
+.toggle label{font:600 28px/1 "Barlow Condensed",sans-serif;color:var(--acc)}
+.sw{appearance:none;width:72px;height:40px;border-radius:999px;border:2px solid var(--brand);background:var(--card);position:relative;cursor:pointer;flex:none;margin:0}
+.sw::after{content:"";position:absolute;top:4px;left:4px;width:28px;height:28px;border-radius:50%;background:var(--mute);transition:transform .2s}
+.sw:checked{background:var(--card)}.sw:checked::after{transform:translateX(32px);background:var(--brand)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.card h3{font:600 20px/1.2 Barlow,sans-serif;margin-bottom:8px}
+select{width:100%;min-height:52px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 12px;font-size:18px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:15px;margin:0}
+.kv dt{color:var(--mute)}.kv dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.small{font-size:14px}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{flex:1;border:0;border-radius:0;min-height:44px;font-size:16px;background:var(--card);color:var(--ink);font-weight:500}
+.seg button[aria-pressed=true]{background:var(--brand);color:#fff}
+input[type=range]{width:100%;accent-color:var(--brand);min-height:32px}
+label.file{display:inline-flex;align-items:center;min-height:48px;padding:0 14px;border:2px solid var(--brand);border-radius:10px;color:var(--acc);font-weight:600;cursor:pointer}
+label.file input{position:absolute;opacity:0;width:1px}
+dialog{border:0;border-radius:14px;max-width:560px;width:calc(100% - 32px);background:var(--card);color:var(--ink);padding:20px}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog p{margin:0 0 10px}
+</style>
+<div class="side">
+  <div class="acts">
+    <button id="prev">Prev Exp</button>
+    <button id="dl">Download Data</button>
+    <button id="next" class="solid">Next Exp</button>
+  </div>
+  <div class="toggle"><label for="interp">Interpolate</label><input type="checkbox" class="sw" id="interp" role="switch"></div>
+  <div class="card"><h3>River</h3><select id="river" aria-label="River"></select></div>
+  <div class="card"><h3>Parameter</h3><select id="param" aria-label="Parameter"></select></div>
+  <div class="card"><h3>Experiment</h3><select id="exp" aria-label="Experiment"></select>
+    <dl class="kv" id="expkv" style="margin-top:10px"></dl>
+    <p class="small mute" id="expnote" style="margin:8px 0 0"></p>
+  </div>
+  <div class="card" id="gpcard">
+    <h3>Gaussian process</h3>
+    <div class="seg" role="group" aria-label="Surface to show"><button id="vMean" aria-pressed="true">Prediction</button><button id="vStd" aria-pressed="false">Uncertainty (±1σ)</button></div>
+    <p class="small" style="margin:12px 0 2px">Channel half-width: <b id="wv">90 m</b></p>
+    <input type="range" id="width" min="30" max="300" step="10" value="90" aria-label="Channel half-width in metres">
+    <label class="row small" style="margin:6px 0 10px"><input type="checkbox" id="fade" checked style="width:20px;height:20px"> Fade where the model is unsure</label>
+    <dl class="kv" id="gpkv"><dt>Status</dt><dd>Off</dd></dl>
+    <div class="row" style="margin-top:10px"><button id="dlgrid" style="font-size:16px;min-height:44px" disabled>Download prediction grid</button></div>
+  </div>
+  <div class="card">
+    <h3>Your data</h3>
+    <p class="small mute" style="margin:0 0 10px">CSV with <code>time, lat, lon</code> and one column per parameter (optional <code>river</code>, <code>place</code>), or the Pi's <code>wq_spool.jsonl</code> with a GPS source. Files stay in your browser.</p>
+    <div class="row"><label class="file">Open files…<input type="file" id="files" multiple accept=".csv,.jsonl,.json,.txt"></label>
+    <div class="seg" style="flex:1" role="group" aria-label="Basemap"><button id="bSat" aria-pressed="true">Satellite</button><button id="bMap" aria-pressed="false">Map</button></div></div>
+  </div>
+</div>
+</div>
+
+<dialog id="about">
+  <h2 style="font-size:28px;margin-bottom:10px">How to read this map</h2>
+  <p><b>Interpolate off:</b> every dot is one measurement, at the place it was taken, coloured on the bar's scale.</p>
+  <p><b>Interpolate on:</b> a Gaussian process is fitted to this run's readings and predicts the value across the channel (within the half-width you set around the boat's track). Kernel: squared exponential over distance in metres, plus a white-noise term for sensor scatter. Length-scale and noise are chosen in your browser by maximising the log marginal likelihood over a grid.</p>
+  <p><b>Uncertainty</b> shows the model's ±1σ: small near the track, larger away from it. Values far from any reading are the model's guess, not measurements.</p>
+  <p class="mute" id="aboutfit"></p>
+  <form method="dialog"><button class="solid" style="width:100%">Close</button></form>
+</dialog>
+
+<!-- Gaussian process, run in a Web Worker so the page stays responsive -->
+<script type="text/js-worker" id="gpsrc">
+function chol(K,n){const L=new Float64Array(n*n);for(let j=0;j<n;j++){let s=K[j*n+j];for(let k=0;k<j;k++)s-=L[j*n+k]*L[j*n+k];if(s<=0)return null;const d=Math.sqrt(s);L[j*n+j]=d;for(let i=j+1;i<n;i++){let t=K[i*n+j];for(let k=0;k<j;k++)t-=L[i*n+k]*L[j*n+k];L[i*n+j]=t/d}}return L}
+function fwd(L,b,n){const x=new Float64Array(n);for(let i=0;i<n;i++){let s=b[i];for(let k=0;k<i;k++)s-=L[i*n+k]*x[k];x[i]=s/L[i*n+i]}return x}
+function bwd(L,b,n){const x=new Float64Array(n);for(let i=n-1;i>=0;i--){let s=b[i];for(let k=i+1;k<n;k++)s-=L[k*n+i]*x[k];x[i]=s/L[i*n+i]}return x}
+function kmat(X,Y,n,l,sn2){const K=new Float64Array(n*n),c=-.5/(l*l);for(let i=0;i<n;i++){K[i*n+i]=1+sn2;for(let j=0;j<i;j++){const dx=X[i]-X[j],dy=Y[i]-Y[j],v=Math.exp(c*(dx*dx+dy*dy));K[i*n+j]=v;K[j*n+i]=v}}return K}
+function fit(X,Y,z,n,l,sn2){const L=chol(kmat(X,Y,n,l,sn2),n);if(!L)return null;const a=bwd(L,fwd(L,z,n),n);let q=0,ld=0;for(let i=0;i<n;i++){q+=z[i]*a[i];ld+=Math.log(L[i*n+i])}return{L,a,lml:-.5*q-ld-.5*n*Math.log(2*Math.PI)}}
+onmessage=e=>{const{X,Y,y,gx,gy,ext}=e.data,n=y.length;
+ let mu=0;for(const v of y)mu+=v;mu/=n;let sd=0;for(const v of y)sd+=(v-mu)**2;sd=Math.sqrt(sd/n)||1;const z=Float64Array.from(y,v=>(v-mu)/sd);
+ const ls=Array.from({length:15},(_,k)=>15*2**(k/2)).filter(l=>l<=ext*1.5),ns=[.003,.01,.03,.1,.3];let best=null,k=0;
+ for(const l of ls)for(const sn2 of ns){const f=fit(X,Y,z,n,l,sn2);k++;postMessage({progress:k/(ls.length*ns.length)*.5});if(f&&(!best||f.lml>best.lml))best={...f,l,sn2}}
+ if(!best){postMessage({error:'Could not fit the model to these readings.'});return}
+ const m=gx.length,mean=new Float64Array(m),std=new Float64Array(m),c=-.5/(best.l*best.l),ks=new Float64Array(n);
+ for(let g=0;g<m;g++){for(let i=0;i<n;i++){const dx=gx[g]-X[i],dy=gy[g]-Y[i];ks[i]=Math.exp(c*(dx*dx+dy*dy))}
+  let s=0;for(let i=0;i<n;i++)s+=ks[i]*best.a[i];const v=fwd(best.L,ks,n);let vv=0;for(let i=0;i<n;i++)vv+=v[i]*v[i];
+  mean[g]=mu+sd*s;std[g]=sd*Math.sqrt(Math.max(1e-12,1-vv));if(g%200===0)postMessage({progress:.5+.5*g/m})}
+ postMessage({done:true,mean,std,l:best.l,noise:Math.sqrt(best.sn2)*sd,sf:sd,lml:best.lml,n})};
+</script>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const PLASMA=[[0,[13,8,135]],[.13,[84,2,163]],[.25,[126,3,168]],[.38,[166,32,152]],[.5,[204,71,120]],[.63,[230,108,92]],[.75,[248,149,64]],[.88,[253,195,40]],[1,[240,249,33]]];
+function rgb(f){f=Math.max(0,Math.min(1,f));let i=1;while(i<PLASMA.length-1&&PLASMA[i][0]<f)i++;const[a,ca]=PLASMA[i-1],[b,cb]=PLASMA[i],u=(f-a)/(b-a);return ca.map((c,j)=>Math.round(c+(cb[j]-c)*u))}
+const css=f=>`rgb(${rgb(f).join(',')})`;
+const NOPLOT=new Set(['time','ts','timestamp','epoch','lat','lon','latitude','longitude','river','place','alt','speed','hdop','sats']);
+const GUESS=[[/temp/i,'Temperature','°C'],[/^ph$/i,'pH',''],[/do_?sat|sat/i,'DO saturation','%'],[/^do|oxygen/i,'Dissolved oxygen','mg/L'],[/turb|ntu/i,'Turbidity','NTU'],[/^ec|cond/i,'Conductivity','µS/cm'],[/tds/i,'TDS','mg/L']];
+let PARAMS={},EXPS=[],cur=-1,param=null,gp=null,gpJob=0,view='mean';
+const status=(t)=>$('#runline').textContent=t;
+
+/* ---------- map ---------- */
+const map=L.map('map',{preferCanvas:true,zoomControl:true,attributionControl:true}).setView([25.30,83.01],13);
+const sat=L.layerGroup([
+ L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Imagery © Esri, Maxar, Earthstar Geographics'}),
+ L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19})]).addTo(map);
+const osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'});
+let tileErr=0;[...sat.getLayers(),osm].forEach(t=>t.on('tileerror',()=>{if(++tileErr===4){$('#notice').hidden=false;$('#notice').textContent='Basemap tiles are not loading here (offline, or a sandboxed preview). The readings and the interpolation still work; the satellite view appears on the deployed site.'}}));
+function base(which){const s=which==='sat';if(s){map.removeLayer(osm);sat.addTo(map)}else{map.removeLayer(sat);osm.addTo(map)}$('#bSat').setAttribute('aria-pressed',s);$('#bMap').setAttribute('aria-pressed',!s)}
+$('#bSat').onclick=()=>base('sat');$('#bMap').onclick=()=>base('map');
+const dots=L.layerGroup().addTo(map);let surf=null,trackLine=null;
+
+/* ---------- parsing ---------- */
+function toT(v){if(v==null||v==='')return NaN;const n=+v;if(!isNaN(n))return n>1e12?n/1000:n;return Date.parse(v)/1000}
+function splitCsv(l){const o=[];let c='',q=false;for(let i=0;i<l.length;i++){const ch=l[i];if(q){if(ch=='"'&&l[i+1]=='"'){c+='"';i++}else if(ch=='"')q=false;else c+=ch}else if(ch=='"')q=true;else if(ch==','){o.push(c);c=''}else c+=ch}o.push(c);return o.map(s=>s.trim())}
+function parseCsv(txt){const ls=txt.split(/\r?\n/).filter(l=>l.trim());if(ls.length<2)return{rows:[]};const h=splitCsv(ls[0]).map(s=>s.toLowerCase());
+ const ti=['time','timestamp','ts','epoch','datetime','date'].map(k=>h.indexOf(k)).find(i=>i>=0),la=['lat','latitude'].map(k=>h.indexOf(k)).find(i=>i>=0),lo=['lon','lng','longitude'].map(k=>h.indexOf(k)).find(i=>i>=0);
+ if(la==null||lo==null)return{rows:[],err:'needs lat and lon columns'};let river=null,place=null;
+ const rows=ls.slice(1).map(l=>{const c=splitCsv(l),r={t:ti!=null?toT(c[ti]):NaN,lat:+c[la],lon:+c[lo]};h.forEach((k,i)=>{if(k==='river')river??=c[i];else if(k==='place')place??=c[i];else if(!NOPLOT.has(k)&&c[i]!==''&&!isNaN(+c[i]))r[k]=+c[i]});return r}).filter(r=>!isNaN(r.lat)&&!isNaN(r.lon));
+ return{rows,river,place}}
+function parseSpool(txt){const recs=[];for(const s of txt.split(/\r?\n/)){if(!s.trim())continue;try{const o=JSON.parse(s);const m=Object.assign({},o.meta||{},o.metrics||{});const t=toT(o.ts??o.ts_iso);if(!isNaN(t))recs.push({t,m})}catch(e){}}
+ recs.sort((a,b)=>a.t-b.t);const F=recs.filter(r=>typeof(r.m.lat??r.m.latitude)==='number').map(r=>({t:r.t,lat:r.m.lat??r.m.latitude,lon:r.m.lon??r.m.longitude}));
+ const at=t=>{let lo=0,hi=F.length-1;if(hi<0)return null;while(lo<hi){const k=(lo+hi+1)>>1;if(F[k].t<=t)lo=k;else hi=k-1}const a=F[lo],b=F[lo+1];
+  if(a.t<=t&&b&&t-a.t<=120&&b.t-t<=120){const f=(t-a.t)/((b.t-a.t)||1);return{lat:a.lat+(b.lat-a.lat)*f,lon:a.lon+(b.lon-a.lon)*f}}const nb=[a,b].filter(Boolean).sort((x,y)=>Math.abs(x.t-t)-Math.abs(y.t-t))[0];return Math.abs(nb.t-t)<=120?nb:null};
+ const rows=[];for(const r of recs){const p=at(r.t);if(!p)continue;const row={t:r.t,lat:p.lat,lon:p.lon};let any=false;for(const k in r.m)if(!NOPLOT.has(k.toLowerCase())&&typeof r.m[k]==='number'){row[k]=r.m[k];any=true}if(any)rows.push(row)}
+ return{rows,err:F.length?null:'no GPS fixes in this log'}}
+function label(k){if(PARAMS[k])return PARAMS[k];for(const[re,l,u]of GUESS)if(re.test(k))return{label:l,unit:u};return{label:k.replace(/_/g,' '),unit:''}}
+
+/* ---------- experiment list ---------- */
+async function loadManifest(){try{const r=await fetch('data/experiments.json',{cache:'no-cache'});if(!r.ok)throw 0;const j=await r.json();PARAMS=j.parameters||{};
+  EXPS=(j.experiments||[]).map(e=>({...e,rows:null}));status(`${EXPS.length} surveys available.`)}catch(e){status('No survey list found (data/experiments.json). Open a file below to begin.')}
+ fillRivers();const want=location.hash.slice(1);const i=EXPS.findIndex(e=>e.id===want);if(EXPS.length)show(i>=0?i:0);else empty()}
+function rivers(){return[...new Set(EXPS.map(e=>e.river||'Unnamed river'))]}
+function fillRivers(){$('#river').innerHTML=rivers().map(r=>`<option>${esc(r)}</option>`).join('')}
+function inRiver(){const r=$('#river').value;return EXPS.map((e,i)=>({e,i})).filter(x=>(x.e.river||'Unnamed river')===r)}
+function fillExps(){const list=inRiver();$('#exp').innerHTML=list.map(x=>`<option value="${x.i}">${esc(x.e.date||'')} · ${esc(x.e.place||x.e.id)}</option>`).join('');$('#exp').value=cur;
+ const pos=list.findIndex(x=>x.i===cur);$('#prev').disabled=pos<=0;$('#next').disabled=pos<0||pos>=list.length-1}
+$('#river').onchange=()=>{const l=inRiver();if(l.length)show(l[0].i)};
+$('#exp').onchange=()=>show(+$('#exp').value);
+$('#prev').onclick=()=>{const l=inRiver(),p=l.findIndex(x=>x.i===cur);if(p>0)show(l[p-1].i)};
+$('#next').onclick=()=>{const l=inRiver(),p=l.findIndex(x=>x.i===cur);if(p<l.length-1)show(l[p+1].i)};
+
+async function rowsOf(e){if(e.rows)return e.rows;busy('Loading survey…');const r=await fetch(e.file,{cache:'no-cache'});if(!r.ok)throw new Error('HTTP '+r.status);const txt=await r.text();
+ const p=/\.jsonl$|spool/i.test(e.file)||e.format==='jsonl'?parseSpool(txt):parseCsv(txt);busy(null);if(p.err&&!p.rows.length)throw new Error(p.err);e.rows=p.rows;return e.rows}
+async function show(i){cur=i;const e=EXPS[i];$('#river').value=e.river||'Unnamed river';fillExps();try{location.hash=e.id}catch(_){}
+ $('#title').innerHTML=`<strong>${esc(e.place||'Survey')}</strong> - ${esc(e.river||'')}`;
+ let rows;try{rows=await rowsOf(e)}catch(err){busy(null);status('Could not load this survey: '+err.message);return}
+ const keys=[...new Set(rows.flatMap(r=>Object.keys(r)))].filter(k=>!['t','lat','lon'].includes(k));
+ const order=Object.keys(PARAMS);keys.sort((a,b)=>((order.indexOf(a)+1)||99)-((order.indexOf(b)+1)||99));
+ if(!keys.includes(param))param=keys[0];$('#param').innerHTML=keys.map(k=>`<option value="${esc(k)}">${esc(label(k).label)}${label(k).unit?' ('+esc(label(k).unit)+')':''}</option>`).join('');$('#param').value=param;
+ const ts=rows.map(r=>r.t).filter(t=>!isNaN(t));let len=0;for(let j=1;j<rows.length;j++)len+=dist(rows[j-1],rows[j]);
+ $('#expkv').innerHTML=`<dt>Date</dt><dd>${esc(e.date||'—')}</dd><dt>Readings</dt><dd>${rows.length.toLocaleString()}</dd><dt>Track</dt><dd>${(len/1000).toFixed(2)} km</dd>`+(ts.length?`<dt>Time</dt><dd>${esc(new Date(ts[0]*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}))} – ${esc(new Date(ts[ts.length-1]*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}))}</dd>`:'');
+ $('#expnote').textContent=e.note||'';status(`${e.date||''} · ${rows.length.toLocaleString()} readings`+(e.note?' · '+e.note:''));
+ const b=L.latLngBounds(rows.map(r=>[r.lat,r.lon]));if(b.isValid())map.fitBounds(b,{paddingTopLeft:[30,40],paddingBottomRight:[30,$('#legend').offsetHeight+30]});draw()}
+$('#param').onchange=()=>{param=$('#param').value;draw()};
+function empty(){$('#title').innerHTML='<strong>No survey</strong>';$('#prev').disabled=$('#next').disabled=true}
+
+/* ---------- drawing ---------- */
+function dist(a,b){const r=Math.PI/180,x=Math.sin((b.lat-a.lat)*r/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin((b.lon-a.lon)*r/2)**2;return 12742000*Math.asin(Math.sqrt(x))}
+function pts(){const e=EXPS[cur];return(e?.rows||[]).filter(r=>typeof r[param]==='number')}
+function domain(P){const v=P.map(p=>p[param]).sort((a,b)=>a-b);if(!v.length)return[0,1];const q=f=>v[Math.min(v.length-1,Math.floor(f*(v.length-1)))];let lo=q(.02),hi=q(.98);if(hi-lo<1e-9){lo-=.5;hi+=.5}return[lo,hi]}
+const fmt=(v,step)=>{const d=step>=1?0:step>=.1?1:step>=.01?2:3;return(+v).toFixed(d)};
+function legend(lo,hi,std){const l=label(param);$('#lgT').textContent=std?l.label+' — uncertainty':l.label;$('#lgU').textContent=std?`±1σ [${l.unit||'units'}]`:(l.unit?`[${l.unit}]`:'');
+ $('#lgBar').style.background='linear-gradient(90deg,'+PLASMA.map(([f])=>css(f)+' '+f*100+'%').join(',')+')';
+ const raw=(hi-lo)/5,p=10**Math.floor(Math.log10(raw)),st=[1,2,2.5,5,10].map(m=>m*p).find(m=>m>=raw);let h='';
+ for(let v=Math.ceil(lo/st)*st;v<=hi+1e-9;v+=st){const f=(v-lo)/(hi-lo);if(f<-.001||f>1.001)continue;h+=`<span style="left:${(Math.min(.97,Math.max(.03,f))*100).toFixed(1)}%">${esc(fmt(v,st))}</span>`}$('#lgTicks').innerHTML=h}
+function draw(){dots.clearLayers();if(surf){map.removeLayer(surf);surf=null}if(trackLine){map.removeLayer(trackLine);trackLine=null}
+ const P=pts();if(!P.length){legend(0,1);return}const[lo,hi]=domain(P);const on=$('#interp').checked;$('#gpcard').style.opacity=on?1:.6;
+ if(on){if(gp&&gp.key===gpKey())paintSurface();else runGP();return}
+ legend(lo,hi);const zoomR=Math.max(4,Math.min(10,map.getZoom()-7));
+ for(const p of P){const c=L.circleMarker([p.lat,p.lon],{radius:zoomR,stroke:false,fillColor:css((p[param]-lo)/(hi-lo)),fillOpacity:.9});c.bindPopup(()=>popup(p));dots.addLayer(c)}}
+function popup(p){const keys=Object.keys(p).filter(k=>!['t','lat','lon'].includes(k));return`<b>${isNaN(p.t)?'':esc(new Date(p.t*1000).toLocaleString())}</b><table>${keys.map(k=>`<tr><td>${esc(label(k).label)}</td><td>${esc(p[k])} ${esc(label(k).unit)}</td></tr>`).join('')}</table><span style="color:#667">${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}</span>`}
+map.on('zoomend',()=>{if(!$('#interp').checked)draw()});
+
+/* ---------- Gaussian process ---------- */
+const worker=new Worker(URL.createObjectURL(new Blob([$('#gpsrc').textContent],{type:'text/javascript'})));
+const gpKey=()=>`${cur}|${param}|${$('#width').value}`;
+function busy(t){$('#busy').hidden=!t;if(t)$('#busy').textContent=t}
+function runGP(){const P=pts();const job=++gpJob;const key=gpKey();const W=+$('#width').value;
+ // local metres around the centroid
+ const lat0=P.reduce((s,p)=>s+p.lat,0)/P.length,lon0=P.reduce((s,p)=>s+p.lon,0)/P.length,ky=111320,kx=111320*Math.cos(lat0*Math.PI/180);
+ const toX=p=>(p.lon-lon0)*kx,toY=p=>(p.lat-lat0)*ky;
+ // thin to <=400 training points, evenly along the run
+ const N=Math.min(400,P.length),S=Array.from({length:N},(_,i)=>P[Math.floor(i*(P.length-1)/Math.max(1,N-1))]);
+ const X=Float64Array.from(S,toX),Y=Float64Array.from(S,toY),y=Float64Array.from(S,p=>p[param]);
+ const TX=P.map(toX),TY=P.map(toY);let x0=Math.min(...TX)-W,x1=Math.max(...TX)+W,y0=Math.min(...TY)-W,y1=Math.max(...TY)+W;const ext=Math.hypot(x1-x0,y1-y0);
+ // grid inside the channel buffer, sized to stay under ~7000 cells
+ const segX=[],segY=[];for(let i=0;i<P.length;i+=Math.max(1,Math.floor(P.length/600))){segX.push(TX[i]);segY.push(TY[i])}
+ const near=(x,y)=>{let best=Infinity;for(let i=1;i<segX.length;i++){const ax=segX[i-1],ay=segY[i-1],dx=segX[i]-ax,dy=segY[i]-ay,L2=dx*dx+dy*dy||1,t=Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/L2)),ex=ax+t*dx-x,ey=ay+t*dy-y,d=ex*ex+ey*ey;if(d<best)best=d}return Math.sqrt(best)};
+ let cell=Math.max(4,W/6),cols,rows,mask,gx,gy;
+ for(let tries=0;tries<8;tries++){cols=Math.ceil((x1-x0)/cell);rows=Math.ceil((y1-y0)/cell);gx=[];gy=[];mask=new Int32Array(cols*rows).fill(-1);
+  if(cols*rows<4e5){for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){const x=x0+(c+.5)*cell,yy=y1-(r+.5)*cell;if(near(x,yy)<=W){mask[r*cols+c]=gx.length;gx.push(x);gy.push(yy)}}}
+  if(gx.length&&gx.length<=7000)break;cell*=1.35}
+ gp={key,pending:true,cols,rows,mask,bounds:[[lat0+y0/ky,lon0+x0/kx],[lat0+y1/ky,lon0+x1/kx]],lat0,lon0,kx,ky,cell,gx,gy};
+ $('#gpkv').innerHTML=`<dt>Status</dt><dd>Fitting on ${N} readings…</dd>`;$('#dlgrid').disabled=true;busy('Fitting Gaussian process… 0%');
+ worker.onmessage=ev=>{if(job!==gpJob)return;const d=ev.data;if(d.progress!=null){busy(`Fitting Gaussian process… ${Math.round(d.progress*100)}%`);return}busy(null);
+  if(d.error){$('#gpkv').innerHTML=`<dt>Status</dt><dd>${esc(d.error)}</dd>`;return}
+  Object.assign(gp,{pending:false,mean:d.mean,std:d.std,l:d.l,noise:d.noise,sf:d.sf,lml:d.lml,n:d.n});paintSurface()};
+ worker.postMessage({X,Y,y,gx:Float64Array.from(gx),gy:Float64Array.from(gy),ext})}
+function paintSurface(){if(!gp||gp.pending)return;const P=pts();let[lo,hi]=domain(P);const std=view==='std';
+ const vals=std?gp.std:gp.mean;if(std){const s=[...gp.std].sort((a,b)=>a-b);lo=s[0];hi=s[s.length-1];if(hi-lo<1e-9)hi=lo+1e-6}
+ const cv=document.createElement('canvas');cv.width=gp.cols;cv.height=gp.rows;const ctx=cv.getContext('2d'),img=ctx.createImageData(gp.cols,gp.rows);
+ const fade=$('#fade').checked&&!std,sMin=Math.min(...gp.std),sRef=gp.sf||1;
+ for(let i=0;i<gp.mask.length;i++){const g=gp.mask[i];if(g<0)continue;const[r,gg,b]=rgb((vals[g]-lo)/(hi-lo));const a=fade?Math.max(.25,Math.min(1,1.15-(gp.std[g]-sMin)/(sRef))):.92;img.data.set([r,gg,b,Math.round(a*235)],i*4)}
+ ctx.putImageData(img,0,0);if(surf)map.removeLayer(surf);surf=L.imageOverlay(cv.toDataURL(),gp.bounds,{opacity:1,interactive:false}).addTo(map);
+ if(trackLine)map.removeLayer(trackLine);trackLine=L.polyline(P.map(p=>[p.lat,p.lon]),{color:'#ffffff',weight:1,opacity:.55,dashArray:'3 5'}).addTo(map);
+ legend(lo,hi,std);const u=label(param).unit;
+ $('#gpkv').innerHTML=`<dt>Status</dt><dd>Fitted on ${gp.n} readings</dd><dt>Length-scale</dt><dd>${Math.round(gp.l)} m</dd><dt>Noise (σ)</dt><dd>${(+gp.noise.toPrecision(2))} ${esc(u)}</dd><dt>Grid</dt><dd>${gp.gx.length.toLocaleString()} cells · ${Math.round(gp.cell)} m</dd><dt>Log marginal likelihood</dt><dd>${gp.lml.toFixed(1)}</dd>`;
+ $('#aboutfit').textContent=`This run: length-scale ${Math.round(gp.l)} m, noise σ ${(+gp.noise.toPrecision(2))} ${u}, ${gp.n} training readings.`;$('#dlgrid').disabled=false}
+$('#interp').onchange=draw;$('#fade').onchange=()=>{if($('#interp').checked)paintSurface()};
+$('#width').oninput=()=>$('#wv').textContent=$('#width').value+' m';$('#width').onchange=()=>{if($('#interp').checked)draw()};
+$('#vMean').onclick=()=>{view='mean';$('#vMean').setAttribute('aria-pressed',true);$('#vStd').setAttribute('aria-pressed',false);paintSurface()};
+$('#vStd').onclick=()=>{view='std';$('#vStd').setAttribute('aria-pressed',true);$('#vMean').setAttribute('aria-pressed',false);paintSurface()};
+
+/* ---------- downloads, uploads, info ---------- */
+function save(name,text){try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/csv'}));a.download=name;document.body.appendChild(a);a.click();a.remove()}catch(e){status('Download is blocked here; it works on the deployed site.')}}
+$('#dl').onclick=()=>{const e=EXPS[cur];if(!e?.rows)return;const keys=[...new Set(e.rows.flatMap(r=>Object.keys(r)))].filter(k=>!['t','lat','lon'].includes(k));
+ save(e.id+'.csv',['time,lat,lon,'+keys.join(','),...e.rows.map(r=>[isNaN(r.t)?'':new Date(r.t*1000).toISOString(),r.lat,r.lon,...keys.map(k=>r[k]??'')].join(','))].join('\n'))};
+$('#dlgrid').onclick=()=>{if(!gp?.mean)return;const lines=['lat,lon,'+param+'_mean,'+param+'_std'];gp.gx.forEach((x,g)=>lines.push([(gp.lat0+gp.gy[g]/gp.ky).toFixed(6),(gp.lon0+x/gp.kx).toFixed(6),gp.mean[g].toFixed(4),gp.std[g].toFixed(4)].join(',')));save(`${EXPS[cur].id}-${param}-gp.csv`,lines.join('\n'))};
+$('#files').addEventListener('change',async ev=>{let added=0,msg=[];for(const f of ev.target.files){const txt=await f.text();const p=/\.csv$/i.test(f.name)?parseCsv(txt):parseSpool(txt);
+  if(!p.rows.length){msg.push(`${f.name}: ${p.err||'no usable rows'}`);continue}const t=p.rows.find(r=>!isNaN(r.t))?.t;
+  EXPS.push({id:f.name.replace(/\.[^.]+$/,'').replace(/[^A-Za-z0-9-]+/g,'-'),river:p.river||'My uploads',place:p.place||f.name,date:t?new Date(t*1000).toLocaleDateString('en-CA'):'',rows:p.rows,note:'Opened from your device'});added++}
+ ev.target.value='';fillRivers();if(added)show(EXPS.length-1);if(msg.length)status(msg.join(' · '))});
+$('#infoBtn').onclick=()=>{try{$('#about').showModal()}catch(e){$('#about').setAttribute('open','')}};
+
+loadManifest();
+}
+</script>
+</body>
+</html>

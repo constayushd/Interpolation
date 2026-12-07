@@ -1,0 +1,50 @@
+{
+  "parameters": {
+    "temp_c": {
+      "label": "Temperature",
+      "unit": "°C"
+    },
+    "ph": {
+      "label": "pH",
+      "unit": ""
+    },
+    "do_mg_l": {
+      "label": "Dissolved oxygen",
+      "unit": "mg/L"
+    },
+    "turbidity_ntu": {
+      "label": "Turbidity",
+      "unit": "NTU"
+    },
+    "ec_us_cm": {
+      "label": "Conductivity",
+      "unit": "µS/cm"
+    }
+  },
+  "experiments": [
+    {
+      "id": "ganga-varanasi-2026-01-14",
+      "river": "River Ganga",
+      "place": "Varanasi",
+      "date": "2026-01-14",
+      "file": "data/ganga-varanasi-2026-01-14.csv",
+      "note": "Simulated sample data on an approximate track"
+    },
+    {
+      "id": "ganga-varanasi-2026-02-11",
+      "river": "River Ganga",
+      "place": "Varanasi",
+      "date": "2026-02-11",
+      "file": "data/ganga-varanasi-2026-02-11.csv",
+      "note": "Simulated sample data on an approximate track"
+    },
+    {
+      "id": "ganga-varanasi-2026-03-18",
+      "river": "River Ganga",
+      "place": "Varanasi",
+      "date": "2026-03-18",
+      "file": "data/ganga-varanasi-2026-03-18.csv",
+      "note": "Simulated sample data on an approximate track"
+    }
+  ]
+}
